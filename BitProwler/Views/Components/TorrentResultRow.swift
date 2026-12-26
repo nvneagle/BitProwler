@@ -10,12 +10,18 @@ struct TorrentResultRow: View {
             Text(result.title)
                 .font(.subheadline)
                 .fontWeight(.semibold)
-                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
             
             HStack(spacing: 12) {
-                HStack(spacing: 10) {
-                    StatItem(icon: "arrow.up.circle.fill", value: "\(result.seeders)", color: .green)
-                    StatItem(icon: "arrow.down.circle.fill", value: "\(result.leechers)", color: .orange)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 10) {
+                        StatItem(icon: "arrow.up.circle.fill", value: "\(result.seeders)", color: .green)
+                        StatItem(icon: "arrow.down.circle.fill", value: "\(result.leechers)", color: .orange)
+                    }
+                    if let age = RelativeAge.string(fromPublishDate: result.publishDate) {
+                        StatItem(icon: "calendar", value: age, color: .secondary)
+                            .accessibilityIdentifier("result_publish_age_\(result.id)")
+                    }
                 }
                 
                 Spacer()

@@ -27,16 +27,21 @@ fileprivate struct TorrentsContentView: View {
     
     var body: some View {
         NavigationStack {
-            ZStack {
-                content
-                floatingAddButton
+            VStack(spacing: 0) {
+                if !viewModel.torrents.isEmpty || viewModel.statusFilter != .all {
+                    TorrentFilterBar(viewModel: viewModel)
+                    Divider()
+                }
+                ZStack {
+                    content
+                    floatingAddButton
+                }
             }
             .navigationTitle("Torrent")
             .searchable(text: $viewModel.searchText, prompt: "Search by name...")
             .toolbar {
                 ToolbarItem(placement: .navigationBarLeading) {
-                    SortMenu(activeSortOption: $viewModel.activeSortOption, title: "Sort by...")
-                        .accessibilityIdentifier("torrents_sort_menu")
+                    TorrentSortMenu(viewModel: viewModel)
                 }
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Button(action: {
@@ -89,8 +94,15 @@ fileprivate struct TorrentsContentView: View {
                 )
                 .accessibilityIdentifier("torrents_empty_state")
             }
+        } else if viewModel.visibleTorrents.isEmpty {
+            ContentUnavailableView(
+                "No Matching Torrents",
+                systemImage: "line.3.horizontal.decrease.circle",
+                description: Text(viewModel.hideCompleted ? "Nothing matches this filter. Completed torrents are hidden." : "Nothing matches this filter.")
+            )
+            .accessibilityIdentifier("torrents_filtered_empty_state")
         } else {
-            List(viewModel.torrents) { torrent in
+            List(viewModel.visibleTorrents) { torrent in
                 TorrentRow(torrent: torrent)
             }
             .listStyle(.plain)
