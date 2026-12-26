@@ -4,6 +4,8 @@ struct TorrentResultRow: View {
     let result: TorrentResult
     @State private var showingDetail = false
     @EnvironmentObject var container: AppContainer
+    @State private var isAdding = false
+    @State private var alertMessage: String?
     
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -23,6 +25,18 @@ struct TorrentResultRow: View {
                             .accessibilityIdentifier("result_publish_age_\(result.id)")
                     }
                 }
+                
+                Spacer()
+                
+                Button {
+                    Task { await addToQBit() }
+                } label: {
+                    if isAdding { ProgressView() }
+                    else { Label("Add to qBitt", systemImage: "plus.circle.fill").font(.caption.weight(.semibold)) }
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+                .disabled(isAdding || result.primaryDownloadLink == nil)
                 
                 Spacer()
                 
@@ -58,10 +72,28 @@ struct TorrentResultRow: View {
             )
             TorrentDetailView(result: result, viewModel: viewModel)
         }
+        .alert("qBittorrent", isPresented: Binding(get: { alertMessage != nil }, set: { if !$0 { alertMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: { Text(alertMessage ?? "") }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("torrent_result_row_\(result.id)")
     }
     
+    private func addToQBit() async {
+        guard let server = container.qbittorrentManager.activeServer, let url = result.primaryDownloadLink else {
+            alertMessage = "No qBittorrent server configured."
+            return
+        }
+        isAdding = true
+        defer { isAdding = false }
+        do {
+            try await container.qbittorrentService.addTorrent(url: url, on: server)
+            alertMessage = "Added to qBittorrent."
+        } catch {
+            alertMessage = "Failed: \(error.localizedDescription)"
+        }
+    }
+
     private func formatSize(_ size: Int64) -> String {
         let formatter = ByteCountFormatter()
         formatter.allowedUnits = [.useAll]

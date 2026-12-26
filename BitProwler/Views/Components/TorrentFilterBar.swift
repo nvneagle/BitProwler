@@ -5,20 +5,15 @@ struct TorrentFilterBar: View {
     @ObservedObject var viewModel: TorrentsViewModel
 
     var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
+        ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(TorrentStatusFilter.allCases) { filter in
                         chip(for: filter)
-                            .id(filter)
+                            
                     }
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 8)
-            }
-            .onChange(of: viewModel.statusFilter) { newValue in
-                withAnimation { proxy.scrollTo(newValue, anchor: .center) }
-            }
         }
         .background(Color(.systemBackground))
     }
@@ -27,9 +22,7 @@ struct TorrentFilterBar: View {
         let isSelected = viewModel.statusFilter == filter
         let count = viewModel.count(for: filter)
         return Button {
-            withAnimation(.easeInOut(duration: 0.15)) {
-                viewModel.statusFilter = filter
-            }
+            viewModel.statusFilter = filter
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: filter.systemImage)
