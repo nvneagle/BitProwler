@@ -39,7 +39,7 @@ struct AddTorrentView: View {
                 .sheet(isPresented: $showingPathManager) {
                     PathManagementView()
                 }
-                .onChange(of: viewModel.shouldDismiss) { _, shouldDismiss in
+                .onChangeCompat(of: viewModel.shouldDismiss) { shouldDismiss in
                     if shouldDismiss {
                         dismiss()
                     }

@@ -38,7 +38,7 @@ struct ServerListView<T: Server, AddView: View, EditView: View>: View {
         .sheet(isPresented: $showingAddServer) {
             addServerView()
         }
-        .navigationDestination(item: $serverToEdit) { server in
+        .navigationDestinationCompat(item: $serverToEdit) { server in
             editServerView(server)
         }
     }

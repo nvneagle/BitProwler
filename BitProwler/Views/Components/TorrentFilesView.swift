@@ -37,7 +37,7 @@ struct TorrentFilesView: View {
             }
             .navigationTitle("Torrent Files")
             .navigationBarTitleDisplayMode(.inline)
-            .onChange(of: viewModel.error) { _, error in
+            .onChangeCompat(of: viewModel.error) { error in
                 if error != nil {
                     isShowingErrorAlert = true
                 }
