@@ -124,6 +124,9 @@ struct SearchView: View {
                 }
             }
             .accessibilityIdentifier("search_history_list")
+        } else if finalResults.isEmpty && viewModel.isLoading {
+            Color.clear
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if finalResults.isEmpty && viewModel.hasSearched {
             ContentUnavailableView(
                 "No Results",

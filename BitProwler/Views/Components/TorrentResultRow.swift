@@ -5,6 +5,7 @@ struct TorrentResultRow: View {
     @State private var showingDetail = false
     @EnvironmentObject var container: AppContainer
     @State private var isAdding = false
+    @State private var showingAddConfirmation = false
     @State private var alertMessage: String?
     
     var body: some View {
@@ -14,7 +15,7 @@ struct TorrentResultRow: View {
                 .fontWeight(.semibold)
                 .fixedSize(horizontal: false, vertical: true)
             
-            HStack(spacing: 12) {
+            HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 10) {
                         StatItem(icon: "arrow.up.circle.fill", value: "\(result.seeders)", color: .green)
@@ -26,19 +27,43 @@ struct TorrentResultRow: View {
                     }
                 }
                 
-                Spacer()
+                Spacer(minLength: 4)
                 
                 Button {
-                    Task { await addToQBit() }
+                    showingAddConfirmation = true
                 } label: {
-                    if isAdding { ProgressView() }
-                    else { Label("Add to qBitt", systemImage: "plus.circle.fill").font(.caption.weight(.semibold)) }
+                    HStack(spacing: 5) {
+                        if isAdding {
+                            ProgressView()
+                                .controlSize(.mini)
+                        } else {
+                            Image(systemName: "arrow.down.circle.fill")
+                                .font(.caption.weight(.semibold))
+                        }
+                        Text("Add to qBitt")
+                            .font(.caption.weight(.semibold))
+                            .lineLimit(1)
+                    }
+                    .fixedSize()
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .foregroundColor(.accentColor)
+                    .background(Color.accentColor.opacity(0.14))
+                    .clipShape(Capsule())
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+                .buttonStyle(.borderless)
                 .disabled(isAdding || result.primaryDownloadLink == nil)
+                .opacity(result.primaryDownloadLink == nil ? 0.4 : 1.0)
+                .alert("Add to qBittorrent?", isPresented: $showingAddConfirmation) {
+                    Button("Cancel", role: .cancel) {}
+                    Button("Add") {
+                        Task { await addToQBit() }
+                    }
+                } message: {
+                    Text("\(result.title)\n(\(formatSize(result.size)))")
+                }
                 
-                Spacer()
+                Spacer(minLength: 4)
                 
                 VStack(alignment: .trailing, spacing: 4) {
                     StatItem(icon: "tray.full.fill", value: formatSize(result.size), color: .secondary)
