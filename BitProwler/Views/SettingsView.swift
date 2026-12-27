@@ -3,6 +3,7 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject var prowlarrManager: GenericServerManager<ProwlarrServer>
     @EnvironmentObject var qbittorrentManager: GenericServerManager<QBittorrentServer>
+    @EnvironmentObject var embyManager: EmbyLibraryManager
     
     var body: some View {
         NavigationStack {
@@ -31,6 +32,21 @@ struct SettingsView: View {
                         }
                     }
                     .accessibilityIdentifier("link_qbittorrent_servers")
+                    
+                    NavigationLink(destination: EmbySettingsView()) {
+                        HStack {
+                            Label("Emby Server", systemImage: "play.tv")
+                            Spacer()
+                            if embyManager.isIndexing {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else if embyManager.isConfigured {
+                                Text(embyManager.hasLoadedIndex ? "\(embyManager.items.count) items" : "Configured")
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                    .accessibilityIdentifier("link_emby_server")
                 }
                 
                 Section("Management") {

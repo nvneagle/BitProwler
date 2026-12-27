@@ -11,6 +11,7 @@ final class AppContainer: ObservableObject {
 
     let prowlarrManager: GenericServerManager<ProwlarrServer>
     let qbittorrentManager: GenericServerManager<QBittorrentServer>
+    let embyLibraryManager: EmbyLibraryManager
     let recentPathsManager: RecentPathsManager
     let searchHistoryManager: SearchHistoryManager
     
@@ -50,6 +51,11 @@ final class AppContainer: ObservableObject {
         )
         
         self.qbittorrentManager = GenericServerManager<QBittorrentServer>(
+            keychainService: keychainService,
+            userDefaults: userDefaults
+        )
+        
+        self.embyLibraryManager = EmbyLibraryManager(
             keychainService: keychainService,
             userDefaults: userDefaults
         )

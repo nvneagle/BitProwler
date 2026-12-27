@@ -33,6 +33,7 @@ struct ContentView: View {
         .environmentObject(container)
         .environmentObject(container.prowlarrManager)
         .environmentObject(container.qbittorrentManager)
+        .environmentObject(container.embyLibraryManager)
         .environmentObject(container.recentPathsManager)
         .environmentObject(container.searchHistoryManager)
         .environmentObject(container.filterViewModel)

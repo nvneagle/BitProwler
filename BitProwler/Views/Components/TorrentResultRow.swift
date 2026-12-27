@@ -3,17 +3,48 @@ import SwiftUI
 struct TorrentResultRow: View {
     let result: TorrentResult
     @State private var showingDetail = false
+    @State private var selectedEmbyMatch: EmbyMatch?
     @EnvironmentObject var container: AppContainer
+    @EnvironmentObject var embyManager: EmbyLibraryManager
     @State private var isAdding = false
     @State private var showingAddConfirmation = false
     @State private var alertMessage: String?
     
     var body: some View {
+        let embyMatch = embyManager.isConfigured ? embyManager.match(for: result) : nil
+        
         VStack(alignment: .leading, spacing: 8) {
-            Text(result.title)
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .fixedSize(horizontal: false, vertical: true)
+            HStack(alignment: .top, spacing: 8) {
+                Text(result.title)
+                    .font(.subheadline)
+                    .fontWeight(.semibold)
+                    .fixedSize(horizontal: false, vertical: true)
+                
+                if embyManager.isConfigured && embyManager.hasLoadedIndex {
+                    Spacer(minLength: 4)
+                    if let embyMatch {
+                        Button {
+                            selectedEmbyMatch = embyMatch
+                        } label: {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.title3)
+                                .foregroundColor(.green)
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityIdentifier("emby_badge_found_\(result.id)")
+                        .sheet(item: $selectedEmbyMatch) { match in
+                            EmbyLibraryDetailSheet(match: match, torrentTitle: result.title)
+                                .environmentObject(embyManager)
+                        }
+                    } else {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.subheadline)
+                            .foregroundColor(.red.opacity(0.8))
+                            .padding(.top, 2)
+                            .accessibilityIdentifier("emby_badge_missing_\(result.id)")
+                    }
+                }
+            }
             
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 6) {

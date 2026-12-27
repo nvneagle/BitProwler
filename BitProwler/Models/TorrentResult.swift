@@ -11,8 +11,16 @@ struct TorrentResult: Identifiable, Codable {
     let infoUrl: String?
     let indexer: String
     let publishDate: String
+    let imdbId: Int?
+    let tmdbId: Int?
+    let tvdbId: Int?
     
     // MARK: - Computed Properties for UI Logic
+    
+    var formattedImdbId: String? {
+        guard let imdbId, imdbId > 0 else { return nil }
+        return String(format: "tt%07d", imdbId)
+    }
     
     var isDownloadable: Bool {
         return primaryDownloadLink != nil
@@ -42,7 +50,7 @@ struct TorrentResult: Identifiable, Codable {
         return nil
     }
 
-    init(id: String, title: String, size: Int64, seeders: Int, leechers: Int, downloadUrl: String?, magnetUrl: String?, infoUrl: String?, indexer: String, publishDate: String) {
+    init(id: String, title: String, size: Int64, seeders: Int, leechers: Int, downloadUrl: String?, magnetUrl: String?, infoUrl: String?, indexer: String, publishDate: String, imdbId: Int? = nil, tmdbId: Int? = nil, tvdbId: Int? = nil) {
         self.id = id
         self.title = title
         self.size = size
@@ -53,6 +61,9 @@ struct TorrentResult: Identifiable, Codable {
         self.infoUrl = infoUrl
         self.indexer = indexer
         self.publishDate = publishDate
+        self.imdbId = imdbId
+        self.tmdbId = tmdbId
+        self.tvdbId = tvdbId
     }
     
     enum CodingKeys: String, CodingKey {
@@ -66,6 +77,9 @@ struct TorrentResult: Identifiable, Codable {
         case infoUrl
         case indexer
         case publishDate
+        case imdbId
+        case tmdbId
+        case tvdbId
     }
     
     init(from decoder: Decoder) throws {
@@ -106,5 +120,22 @@ struct TorrentResult: Identifiable, Codable {
         infoUrl = try container.decodeIfPresent(String.self, forKey: .infoUrl)
         indexer = try container.decode(String.self, forKey: .indexer)
         publishDate = try container.decode(String.self, forKey: .publishDate)
+        imdbId = Self.decodeOptionalInt(from: container, forKey: .imdbId)
+        tmdbId = Self.decodeOptionalInt(from: container, forKey: .tmdbId)
+        tvdbId = Self.decodeOptionalInt(from: container, forKey: .tvdbId)
+    }
+
+    private static func decodeOptionalInt(from container: KeyedDecodingContainer<CodingKeys>, forKey key: CodingKeys) -> Int? {
+        if let val = try? container.decodeIfPresent(Int.self, forKey: key), val > 0 {
+            return val
+        }
+        if let str = try? container.decodeIfPresent(String.self, forKey: key) {
+            let digits = str.trimmingCharacters(in: .whitespacesAndNewlines)
+                .replacingOccurrences(of: "tt", with: "", options: .caseInsensitive)
+            if let val = Int(digits), val > 0 {
+                return val
+            }
+        }
+        return nil
     }
 }
