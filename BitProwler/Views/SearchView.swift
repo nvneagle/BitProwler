@@ -50,6 +50,16 @@ struct SearchView: View {
             VStack(spacing: 0) {
                 searchAndFilterBar
                 mainContent
+                    .simultaneousGesture(
+                        TapGesture().onEnded {
+                            if isSearchFieldFocused {
+                                dismissKeyboard()
+                            }
+                        }
+                    )
+            }
+            .onDisappear {
+                dismissKeyboard()
             }
             .navigationDestination(isPresented: $isNavigatingToFilterManagement) {
                 FilterManagementView()
@@ -95,35 +105,42 @@ struct SearchView: View {
             }
             .accessibilityIdentifier("search_error_view")
         } else if !viewModel.hasSearched && !searchHistoryManager.searches.isEmpty {
-            List {
-                Section {
-                    ForEach(searchHistoryManager.searches, id: \.self) { term in
-                        Button(action: {
-                            searchText = term
-                            executeSearch()
-                        }) {
-                            HStack {
-                                Image(systemName: "magnifyingglass")
-                                Text(term)
-                                Spacer()
+            if isSearchFieldFocused {
+                Color.clear
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .contentShape(Rectangle())
+            } else {
+                List {
+                    Section {
+                        ForEach(searchHistoryManager.searches, id: \.self) { term in
+                            Button(action: {
+                                searchText = term
+                                executeSearch()
+                            }) {
+                                HStack {
+                                    Image(systemName: "magnifyingglass")
+                                    Text(term)
+                                    Spacer()
+                                }
                             }
+                            .foregroundColor(.primary)
+                            .accessibilityIdentifier("history_item_\(term)")
                         }
-                        .foregroundColor(.primary)
-                        .accessibilityIdentifier("history_item_\(term)")
-                    }
-                } header: {
-                    HStack {
-                        Text("Recent Searches")
-                        Spacer()
-                        Button("Clear") {
-                            searchHistoryManager.clearHistory()
+                    } header: {
+                        HStack {
+                            Text("Recent Searches")
+                            Spacer()
+                            Button("Clear") {
+                                searchHistoryManager.clearHistory()
+                            }
+                            .font(.caption)
+                            .accessibilityIdentifier("clear_history_button")
                         }
-                        .font(.caption)
-                        .accessibilityIdentifier("clear_history_button")
                     }
                 }
+                .scrollDismissesKeyboard(.immediately)
+                .accessibilityIdentifier("search_history_list")
             }
-            .accessibilityIdentifier("search_history_list")
         } else if finalResults.isEmpty && viewModel.isLoading {
             Color.clear
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -145,12 +162,27 @@ struct SearchView: View {
                 TorrentResultRow(result: item.element)
             }
             .listStyle(.plain)
+            .scrollDismissesKeyboard(.immediately)
             .accessibilityIdentifier("search_results_list")
         }
     }
     
+    private var filteredRecentSearches: [String] {
+        let trimmed = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return searchHistoryManager.searches }
+        return searchHistoryManager.searches.filter {
+            $0.localizedCaseInsensitiveContains(trimmed)
+        }
+    }
+    
+    private func dismissKeyboard() {
+        isSearchFieldFocused = false
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+    
     private func executeSearch() {
         guard !searchText.isEmpty else { return }
+        dismissKeyboard()
         Task {
             await viewModel.search(query: searchText)
         }
@@ -445,16 +477,37 @@ private struct SearchIndexerChip: View {
 extension SearchView {
     var searchAndFilterBar: some View {
         VStack(spacing: 0) {
-            HStack {
-                TextField("Search...", text: $searchText)
-                    .textFieldStyle(RoundedBorderTextFieldStyle())
-                    .focused($isSearchFieldFocused)
-                    .onSubmit(executeSearch)
-                    .submitLabel(.search)
-                    .accessibilityIdentifier("search_field")
+            HStack(spacing: 8) {
+                HStack(spacing: 6) {
+                    TextField("Search...", text: $searchText)
+                        .focused($isSearchFieldFocused)
+                        .onSubmit(executeSearch)
+                        .submitLabel(.search)
+                        .accessibilityIdentifier("search_field")
+                    
+                    if !searchText.isEmpty {
+                        Button {
+                            searchText = ""
+                            isSearchFieldFocused = true
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundColor(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Clear search")
+                        .accessibilityIdentifier("search_clear_button")
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(Color(.secondarySystemGroupedBackground))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(Color(.separator).opacity(0.6), lineWidth: 1)
+                )
+                .cornerRadius(8)
                 
                 Button(action: {
-                    isSearchFieldFocused = false
                     executeSearch()
                 }) {
                     Image(systemName: "magnifyingglass")
@@ -468,6 +521,10 @@ extension SearchView {
             }
             .padding(.horizontal)
             .padding(.top)
+            
+            if isSearchFieldFocused && !filteredRecentSearches.isEmpty {
+                recentSearchesDropdown
+            }
             
             if prowlarrManager.activeServer != nil {
                 SearchIndexerSelectionSection(viewModel: viewModel)
@@ -491,6 +548,66 @@ extension SearchView {
             }
         }
         .background(Color.systemGroupedBackground)
+    }
+
+    private var recentSearchesDropdown: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text("Recent Searches")
+                    .font(.caption.weight(.semibold))
+                    .foregroundColor(.secondary)
+                Spacer()
+                Button("Clear") {
+                    searchHistoryManager.clearHistory()
+                }
+                .font(.caption)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            
+            Divider()
+            
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(filteredRecentSearches, id: \.self) { term in
+                        Button {
+                            searchText = term
+                            executeSearch()
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "clock.arrow.circlepath")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                                Text(term)
+                                    .font(.subheadline)
+                                    .foregroundColor(.primary)
+                                    .lineLimit(1)
+                                Spacer()
+                            }
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 9)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        
+                        if term != filteredRecentSearches.last {
+                            Divider()
+                                .padding(.leading, 32)
+                        }
+                    }
+                }
+            }
+            .frame(maxHeight: 190)
+        }
+        .background(Color(.secondarySystemGroupedBackground))
+        .cornerRadius(10)
+        .overlay(
+            RoundedRectangle(cornerRadius: 10)
+                .stroke(Color(.separator).opacity(0.5), lineWidth: 1)
+        )
+        .padding(.horizontal)
+        .padding(.top, 6)
+        .accessibilityIdentifier("search_suggestions_dropdown")
     }
 }
 
