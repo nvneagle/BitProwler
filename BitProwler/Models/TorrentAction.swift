@@ -6,4 +6,5 @@ enum TorrentAction {
     case move
     case forceStart
     case recheck
+    case reannounce
 }

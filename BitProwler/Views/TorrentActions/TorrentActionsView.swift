@@ -78,12 +78,12 @@ struct TorrentActionsView: View {
     }
     
     private var primaryActionsGrid: some View {
-        let columns = [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())]
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 5)
         
         let pauseResumeTitle: LocalizedStringKey = viewModel.isPaused ? "Resume" : "Pause"
         let forceTitle: LocalizedStringKey = viewModel.isForced ? "Unforce" : "Force"
         
-        return LazyVGrid(columns: columns, spacing: 16) {
+        return LazyVGrid(columns: columns, spacing: 8) {
             TorrentActionButton(
                 title: pauseResumeTitle,
                 icon: viewModel.isPaused ? "play.fill" : "pause.fill",
@@ -106,6 +106,11 @@ struct TorrentActionsView: View {
                 Task { await viewModel.performAction(.recheck) { dismiss() } }
             }
             .accessibilityIdentifier("action_button_recheck")
+            
+            TorrentActionButton(title: "Reannounce", icon: "antenna.radiowaves.left.and.right", color: .teal) {
+                Task { await viewModel.performAction(.reannounce) { dismiss() } }
+            }
+            .accessibilityIdentifier("action_button_reannounce")
             
             TorrentActionButton(title: "Move", icon: "folder.fill", color: .cyan) {
                 showingLocationPicker = true

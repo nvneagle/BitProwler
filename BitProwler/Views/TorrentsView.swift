@@ -16,6 +16,7 @@ fileprivate struct TorrentsContentView: View {
     @EnvironmentObject private var container: AppContainer
     
     @State private var showingAddTorrent = false
+    @State private var showingServerStats = false
     @State private var addTorrentViewModel: AddTorrentViewModel?
     
     init(apiService: QBittorrentAPIService, userDefaults: UserDefaults = .standard) {
@@ -43,7 +44,14 @@ fileprivate struct TorrentsContentView: View {
                 ToolbarItem(placement: .navigationBarLeading) {
                     TorrentSortMenu(viewModel: viewModel)
                 }
-                ToolbarItem(placement: .navigationBarTrailing) {
+                ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    Button(action: {
+                        showingServerStats = true
+                    }) {
+                        Image(systemName: "info.circle")
+                    }
+                    .accessibilityIdentifier("torrents_server_stats_button")
+                    
                     Button(action: {
                         Task { await viewModel.fetchTorrents() }
                     }) {
@@ -58,6 +66,12 @@ fileprivate struct TorrentsContentView: View {
                     AddTorrentView(viewModel: addTorrentViewModel)
                 }
             }
+        }
+        .sheet(isPresented: $showingServerStats) {
+            ServerStatsSheet(
+                apiService: container.qbittorrentService,
+                server: container.qbittorrentManager.activeServer
+            )
         }
         .onAppear {
             viewModel.setup(with: container.qbittorrentManager)

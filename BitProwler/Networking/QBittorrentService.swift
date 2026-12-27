@@ -92,6 +92,8 @@ class QBittorrentService: BaseNetworkService, QBittorrentAPIService {
             bodyParams["value"] = String(enable)
         case .recheck:
             path = "api/v2/torrents/recheck"
+        case .reannounce:
+            path = "api/v2/torrents/reannounce"
         }
         
         let url = try buildURL(from: server.url, path: path)
@@ -146,6 +148,24 @@ class QBittorrentService: BaseNetworkService, QBittorrentAPIService {
         }
     }
     
+    func getServerState(on server: QBittorrentServer) async throws -> QBittorrentServerState {
+        let url = try buildURL(from: server.url, path: "api/v2/sync/maindata", queryItems: [
+            URLQueryItem(name: "rid", value: "0")
+        ])
+        let (data, _) = try await performQBittorrentRequest(URLRequest(url: url), on: server)
+        do {
+            let decoded = try JSONDecoder().decode(QBittorrentMainDataResponse.self, from: data)
+            guard let state = decoded.serverState else {
+                throw AppError.unknownError
+            }
+            return state
+        } catch let appError as AppError {
+            throw appError
+        } catch {
+            throw AppError.decodingError(underlyingError: error)
+        }
+    }
+
     func testConnection(to server: QBittorrentServer) async -> Bool {
         do {
             let testSession = URLSession(configuration: .ephemeral)

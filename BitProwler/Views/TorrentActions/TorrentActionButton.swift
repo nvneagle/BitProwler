@@ -16,10 +16,12 @@ struct TorrentActionButton: View {
                         .font(.title2)
                         .foregroundColor(color)
                 }
-                .frame(width: 56, height: 56)
+                .frame(width: 50, height: 50)
                 
                 Text(title)
-                    .font(.caption)
+                    .font(.caption2)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
                     .foregroundColor(.secondary)
             }
         }

@@ -57,5 +57,12 @@ protocol QBittorrentAPIService {
     func performAction(_ action: TorrentAction, for torrent: QBittorrentTorrent, on server: QBittorrentServer, location: String?, deleteFiles: Bool, forceStart: Bool?) async throws
     func setFilePriority(for torrent: QBittorrentTorrent, on server: QBittorrentServer, fileIds: [String], priority: Int) async throws
     func getFiles(for torrent: QBittorrentTorrent, on server: QBittorrentServer) async throws -> [TorrentFile]
+    func getServerState(on server: QBittorrentServer) async throws -> QBittorrentServerState
     func testConnection(to server: QBittorrentServer) async -> Bool
+}
+
+extension QBittorrentAPIService {
+    func getServerState(on server: QBittorrentServer) async throws -> QBittorrentServerState {
+        throw AppError.unknownError
+    }
 }

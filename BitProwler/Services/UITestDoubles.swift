@@ -148,6 +148,8 @@ class StubQBittorrentService: QBittorrentAPIService {
             torrents[index].state = enable ? "forcedDL" : "downloading"
         case .recheck:
             torrents[index].state = "checkingDL"
+        case .reannounce:
+            break
         }
     }
     
