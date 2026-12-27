@@ -25,6 +25,7 @@ final class EmbyLibraryManager: ObservableObject {
     private var byTvdbId: [String: [EmbyIndexItem]] = [:]
     private var byNormalizedTitle: [String: [EmbyIndexItem]] = [:]
     private var byCompactTitle: [String: [EmbyIndexItem]] = [:]
+    private var byYear: [Int: [(item: EmbyIndexItem, normTitle: String)]] = [:]
 
     var config: EmbyConfig {
         EmbyConfig(url: serverURL, apiKey: apiKey)
@@ -102,6 +103,7 @@ final class EmbyLibraryManager: ObservableObject {
         byTvdbId = [:]
         byNormalizedTitle = [:]
         byCompactTitle = [:]
+        byYear = [:]
     }
 
     func refreshIndex() async {
@@ -127,6 +129,7 @@ final class EmbyLibraryManager: ObservableObject {
         var tvdb: [String: [EmbyIndexItem]] = [:]
         var titles: [String: [EmbyIndexItem]] = [:]
         var compactTitles: [String: [EmbyIndexItem]] = [:]
+        var yearBuckets: [Int: [(item: EmbyIndexItem, normTitle: String)]] = [:]
 
         func indexTitle(_ raw: String, item: EmbyIndexItem) {
             let norm = ReleaseTitleParser.normalize(raw)
@@ -137,6 +140,9 @@ final class EmbyLibraryManager: ObservableObject {
             let compact = ReleaseTitleParser.compact(norm)
             if compact.count >= 4 && !(compactTitles[compact]?.contains(where: { $0.id == item.id }) ?? false) {
                 compactTitles[compact, default: []].append(item)
+            }
+            if let year = item.productionYear, norm.count >= 5 {
+                yearBuckets[year, default: []].append((item: item, normTitle: norm))
             }
         }
 
@@ -161,6 +167,7 @@ final class EmbyLibraryManager: ObservableObject {
         byTvdbId = tvdb
         byNormalizedTitle = titles
         byCompactTitle = compactTitles
+        byYear = yearBuckets
     }
 
     func match(for result: TorrentResult) -> EmbyMatch? {
@@ -218,6 +225,58 @@ final class EmbyLibraryManager: ObservableObject {
             }
 
             return EmbyMatch(items: typeFiltered, parsedSeason: parsed.season, parsedEpisode: parsed.episode)
+        }
+
+        // 5. Year-scoped fallback (only when a year is present and stages 1-4 didn't match):
+        //    a) whole-word substring match anywhere in the full normalized torrent title
+        //    b) 1-character typo tolerance on candidate titles (length >= 6)
+        if let torrentYear = parsed.year {
+            let paddedFull = " \(ReleaseTitleParser.normalize(result.title)) "
+            let yearsToCheck = [torrentYear, torrentYear - 1, torrentYear + 1]
+
+            for year in yearsToCheck {
+                guard let bucket = byYear[year], !bucket.isEmpty else { continue }
+                let filteredBucket: [(item: EmbyIndexItem, normTitle: String)]
+                if parsed.season != nil {
+                    let seriesOnly = bucket.filter { $0.item.isSeries }
+                    filteredBucket = seriesOnly.isEmpty ? bucket : seriesOnly
+                } else {
+                    filteredBucket = bucket
+                }
+
+                // 5a. Whole-word substring anywhere in the torrent title (prefer longest title match)
+                var bestLength = 0
+                var substringMatches: [EmbyIndexItem] = []
+                for entry in filteredBucket {
+                    guard entry.normTitle.count >= 5 else { continue }
+                    if paddedFull.contains(" \(entry.normTitle) ") {
+                        if entry.normTitle.count > bestLength {
+                            bestLength = entry.normTitle.count
+                            substringMatches = [entry.item]
+                        } else if entry.normTitle.count == bestLength,
+                                  !substringMatches.contains(where: { $0.id == entry.item.id }) {
+                            substringMatches.append(entry.item)
+                        }
+                    }
+                }
+                if !substringMatches.isEmpty {
+                    return EmbyMatch(items: substringMatches, parsedSeason: parsed.season, parsedEpisode: parsed.episode)
+                }
+
+                // 5b. 1-character typo tolerance (e.g. "Ender's Games" vs "Ender's Game")
+                var typoMatches: [EmbyIndexItem] = []
+                for candidate in parsed.candidateTitles where candidate.count >= 6 {
+                    for entry in filteredBucket where entry.normTitle.count >= 6 {
+                        if ReleaseTitleParser.isWithinOneEdit(candidate, entry.normTitle),
+                           !typoMatches.contains(where: { $0.id == entry.item.id }) {
+                            typoMatches.append(entry.item)
+                        }
+                    }
+                }
+                if !typoMatches.isEmpty {
+                    return EmbyMatch(items: typoMatches, parsedSeason: parsed.season, parsedEpisode: parsed.episode)
+                }
+            }
         }
 
         return nil
@@ -359,5 +418,39 @@ enum ReleaseTitleParser {
 
     static func compact(_ normalized: String) -> String {
         normalized.replacingOccurrences(of: " ", with: "")
+    }
+
+    /// Returns true if two strings differ by at most 1 insertion, deletion, or substitution.
+    static func isWithinOneEdit(_ lhs: String, _ rhs: String) -> Bool {
+        if lhs == rhs { return true }
+        let a = Array(lhs)
+        let b = Array(rhs)
+        let diff = abs(a.count - b.count)
+        guard diff <= 1 else { return false }
+
+        var i = 0
+        var j = 0
+        var edits = 0
+        while i < a.count && j < b.count {
+            if a[i] == b[j] {
+                i += 1
+                j += 1
+            } else {
+                edits += 1
+                if edits > 1 { return false }
+                if a.count > b.count {
+                    i += 1
+                } else if b.count > a.count {
+                    j += 1
+                } else {
+                    i += 1
+                    j += 1
+                }
+            }
+        }
+        if i < a.count || j < b.count {
+            edits += 1
+        }
+        return edits <= 1
     }
 }
