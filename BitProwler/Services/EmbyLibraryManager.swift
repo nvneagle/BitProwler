@@ -24,6 +24,7 @@ final class EmbyLibraryManager: ObservableObject {
     private var byImdbId: [String: [EmbyIndexItem]] = [:]
     private var byTvdbId: [String: [EmbyIndexItem]] = [:]
     private var byNormalizedTitle: [String: [EmbyIndexItem]] = [:]
+    private var byCompactTitle: [String: [EmbyIndexItem]] = [:]
 
     var config: EmbyConfig {
         EmbyConfig(url: serverURL, apiKey: apiKey)
@@ -100,6 +101,7 @@ final class EmbyLibraryManager: ObservableObject {
         byImdbId = [:]
         byTvdbId = [:]
         byNormalizedTitle = [:]
+        byCompactTitle = [:]
     }
 
     func refreshIndex() async {
@@ -124,6 +126,19 @@ final class EmbyLibraryManager: ObservableObject {
         var imdb: [String: [EmbyIndexItem]] = [:]
         var tvdb: [String: [EmbyIndexItem]] = [:]
         var titles: [String: [EmbyIndexItem]] = [:]
+        var compactTitles: [String: [EmbyIndexItem]] = [:]
+
+        func indexTitle(_ raw: String, item: EmbyIndexItem) {
+            let norm = ReleaseTitleParser.normalize(raw)
+            guard !norm.isEmpty else { return }
+            if !(titles[norm]?.contains(where: { $0.id == item.id }) ?? false) {
+                titles[norm, default: []].append(item)
+            }
+            let compact = ReleaseTitleParser.compact(norm)
+            if compact.count >= 4 && !(compactTitles[compact]?.contains(where: { $0.id == item.id }) ?? false) {
+                compactTitles[compact, default: []].append(item)
+            }
+        }
 
         for item in items {
             if let id = item.tmdbId {
@@ -135,15 +150,9 @@ final class EmbyLibraryManager: ObservableObject {
             if let id = item.tvdbId {
                 tvdb[id, default: []].append(item)
             }
-            let normName = ReleaseTitleParser.normalize(item.name)
-            if !normName.isEmpty {
-                titles[normName, default: []].append(item)
-            }
-            if let original = item.originalTitle {
-                let normOriginal = ReleaseTitleParser.normalize(original)
-                if !normOriginal.isEmpty && normOriginal != normName {
-                    titles[normOriginal, default: []].append(item)
-                }
+            indexTitle(item.name, item: item)
+            if let original = item.originalTitle, original != item.name {
+                indexTitle(original, item: item)
             }
         }
 
@@ -151,6 +160,7 @@ final class EmbyLibraryManager: ObservableObject {
         byImdbId = imdb
         byTvdbId = tvdb
         byNormalizedTitle = titles
+        byCompactTitle = compactTitles
     }
 
     func match(for result: TorrentResult) -> EmbyMatch? {
@@ -173,43 +183,49 @@ final class EmbyLibraryManager: ObservableObject {
             return EmbyMatch(items: found, parsedSeason: parsed.season, parsedEpisode: parsed.episode)
         }
 
-        // 4. Title + Year fallback
-        guard !parsed.normalizedTitle.isEmpty,
-              let candidates = byNormalizedTitle[parsed.normalizedTitle],
-              !candidates.isEmpty else {
-            return nil
+        // 4. Title + Year fallback across all parsed candidates (primary, bilingual splits, parenthesized titles)
+        for candidate in parsed.candidateTitles {
+            let candidates = byNormalizedTitle[candidate]
+                ?? {
+                    let compact = ReleaseTitleParser.compact(candidate)
+                    return compact.count >= 4 ? byCompactTitle[compact] : nil
+                }()
+
+            guard let candidates, !candidates.isEmpty else { continue }
+
+            // If torrent has a season/episode marker, prefer Series
+            let typeFiltered: [EmbyIndexItem]
+            if parsed.season != nil {
+                let seriesOnly = candidates.filter(\.isSeries)
+                typeFiltered = seriesOnly.isEmpty ? candidates : seriesOnly
+            } else {
+                typeFiltered = candidates
+            }
+
+            if let torrentYear = parsed.year {
+                let exactYear = typeFiltered.filter { $0.productionYear == torrentYear }
+                if !exactYear.isEmpty {
+                    return EmbyMatch(items: exactYear, parsedSeason: parsed.season, parsedEpisode: parsed.episode)
+                }
+                let closeYear = typeFiltered.filter {
+                    guard let y = $0.productionYear else { return false }
+                    return abs(y - torrentYear) <= 1
+                }
+                if !closeYear.isEmpty {
+                    return EmbyMatch(items: closeYear, parsedSeason: parsed.season, parsedEpisode: parsed.episode)
+                }
+                continue
+            }
+
+            return EmbyMatch(items: typeFiltered, parsedSeason: parsed.season, parsedEpisode: parsed.episode)
         }
 
-        // If torrent has a season/episode marker, prefer Series
-        let typeFiltered: [EmbyIndexItem]
-        if parsed.season != nil {
-            let seriesOnly = candidates.filter(\.isSeries)
-            typeFiltered = seriesOnly.isEmpty ? candidates : seriesOnly
-        } else {
-            typeFiltered = candidates
-        }
-
-        if let torrentYear = parsed.year {
-            let exactYear = typeFiltered.filter { $0.productionYear == torrentYear }
-            if !exactYear.isEmpty {
-                return EmbyMatch(items: exactYear, parsedSeason: parsed.season, parsedEpisode: parsed.episode)
-            }
-            let closeYear = typeFiltered.filter {
-                guard let y = $0.productionYear else { return false }
-                return abs(y - torrentYear) <= 1
-            }
-            if !closeYear.isEmpty {
-                return EmbyMatch(items: closeYear, parsedSeason: parsed.season, parsedEpisode: parsed.episode)
-            }
-            return nil
-        }
-
-        return EmbyMatch(items: typeFiltered, parsedSeason: parsed.season, parsedEpisode: parsed.episode)
+        return nil
     }
 }
 
 struct ParsedReleaseTitle {
-    let normalizedTitle: String
+    let candidateTitles: [String]
     let year: Int?
     let season: Int?
     let episode: Int?
@@ -230,6 +246,10 @@ enum ReleaseTitleParser {
     )
     private static let stopTokensRegex = try! NSRegularExpression(
         pattern: #"(?i)\b(2160p|1080p|720p|480p|4k|uhd|hdr|hdr10|hdr10plus|dv|dovi|webrip|web-dl|webdl|bluray|blu-ray|bdrip|brrip|remux|hdtv|dvdrip|multi|german|french|vff|vf2|vfq|truefrench|subfrench|english|vietnamese|vie|dl|dubbed|repack|proper|unrated|extended|directors|imax|x264|x265|h264|h265|hevc|avc|ddp|eac3|ac3|dts|truehd|atmos|10bit|complete|integrale)\b"#,
+        options: []
+    )
+    private static let parenRegex = try! NSRegularExpression(
+        pattern: #"\(([^()]{2,80})\)"#,
         options: []
     )
 
@@ -257,7 +277,7 @@ enum ReleaseTitleParser {
             }
         }
 
-        // Find the last valid year before quality tags (handles titles like "2001 A Space Odyssey 1968" or "Blade Runner 2049 2017")
+        // Find the last valid year before quality tags
         let yearMatches = yearRegex.matches(in: rawTitle, range: fullRange)
         for match in yearMatches {
             let yearRange = match.range(at: 1)
@@ -277,10 +297,39 @@ enum ReleaseTitleParser {
         }
 
         let titlePrefix = cutIndex > 0 ? nsTitle.substring(to: cutIndex) : rawTitle
-        let normalized = normalize(titlePrefix)
+
+        var candidates: [String] = []
+        var seen = Set<String>()
+        func addCandidate(_ raw: String) {
+            let norm = normalize(raw)
+            guard norm.count >= 2, !seen.contains(norm) else { return }
+            // Skip pure years like "2013"
+            if norm.allSatisfy(\.isNumber) { return }
+            seen.insert(norm)
+            candidates.append(norm)
+        }
+
+        // 1. Full prefix
+        addCandidate(titlePrefix)
+
+        // 2. Bilingual / dual title splits ("La stratégie Ender - Ender's game" or "A / B")
+        for separator in [" - ", " / ", " | "] {
+            if titlePrefix.contains(separator) {
+                for part in titlePrefix.components(separatedBy: separator) {
+                    addCandidate(part)
+                }
+            }
+        }
+
+        // 3. Parenthesized alternate titles anywhere in the release name (e.g. "(Ender's Game)")
+        let parenMatches = parenRegex.matches(in: rawTitle, range: fullRange)
+        for match in parenMatches {
+            let inner = nsTitle.substring(with: match.range(at: 1)).trimmingCharacters(in: .whitespacesAndNewlines)
+            addCandidate(inner)
+        }
 
         return ParsedReleaseTitle(
-            normalizedTitle: normalized,
+            candidateTitles: candidates,
             year: year,
             season: season,
             episode: episode
@@ -288,7 +337,13 @@ enum ReleaseTitleParser {
     }
 
     static func normalize(_ input: String) -> String {
-        let folded = input
+        let stripped = input
+            .replacingOccurrences(of: "\\'", with: "")
+            .replacingOccurrences(of: "'", with: "")
+            .replacingOccurrences(of: "\u{2019}", with: "")
+            .replacingOccurrences(of: "\u{2018}", with: "")
+            .replacingOccurrences(of: "`", with: "")
+        let folded = stripped
             .folding(options: [.diacriticInsensitive, .caseInsensitive], locale: .current)
             .replacingOccurrences(of: "&", with: " and ")
         let scalars = folded.unicodeScalars.map { scalar -> Character in
@@ -300,5 +355,9 @@ enum ReleaseTitleParser {
         return String(scalars)
             .split(whereSeparator: { $0.isWhitespace })
             .joined(separator: " ")
+    }
+
+    static func compact(_ normalized: String) -> String {
+        normalized.replacingOccurrences(of: " ", with: "")
     }
 }
